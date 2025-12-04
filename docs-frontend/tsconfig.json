@@ -1,0 +1,13 @@
+{
+  // Simplified tsconfig for Nuxt 3 - no hard references to .nuxt/tsconfig.app.json
+  "files": [],
+  "compilerOptions": {
+    "strict": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "references": [
+    {
+      "path": "./.nuxt/tsconfig.json"
+    }
+  ]
+}

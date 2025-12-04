@@ -1,0 +1,112 @@
+# Environment files
+.env
+.env.local
+.env.*.local
+*.env
+!*.env.example
+
+# Secrets and keys
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+keys/
+*.secret
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# Logs
+logs/
+*.log
+*.log.*
+
+# Docker
+docker-compose.override.yml
+.docker/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+.venv
+pip-log.txt
+pip-delete-this-directory.txt
+.pytest_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Node
+node_modules/
+.npm
+.npmrc
+.next/
+.nuxt/
+dist/
+.cache/
+.output/
+
+# OS
+Thumbs.db
+.DS_Store
+*.bak
+*.tmp
+
+# Build artifacts
+*.tar.gz
+*.zip
+*.tar
+artifacts/
+release/
+
+# Backup files
+*.backup
+*.old
+backup/
+backups/
+
+# Test files
+test-results/
+coverage/
+.nyc_output/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Documentation build
+docs/_build/
+docs/.vuepress/dist/
+
+# Local configuration
+local/
+local_config/
+*.local
+
+# Sensitive data
+credentials.json
+config.json
+secrets.json
+*.credentials
+

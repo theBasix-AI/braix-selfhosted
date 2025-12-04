@@ -1,0 +1,257 @@
+# Docker Compose for Braix Platform - VPS/VM Installation
+# This file is designed for end users to install Braix on their VPS or VM
+# 
+# Usage:
+#   1. Copy env/.env.example to .env and fill in your values
+#   2. Run: docker compose -f docker-compose.vps.yml up -d
+#   3. Access Braix Dashboard at http://YOUR_SERVER_IP:8081
+#
+# Note: Docker images are pulled from GitHub Container Registry (ghcr.io)
+# Source code is NOT included - only pre-built images
+
+services:
+  # ============================================
+  # SHARED INFRASTRUCTURE
+  # ============================================
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: braix-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-braix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-braix_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - braix-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-braix} -d ${POSTGRES_DB:-braix_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: braix-redis
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-}
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - braix-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Ollama (AI Models - Optional, can be disabled if using external AI)
+  ollama:
+    image: ollama/ollama:latest
+    container_name: braix-ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - braix-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    profiles:
+      - ai  # Use: docker compose --profile ai up -d to enable Ollama
+
+  # ============================================
+  # BRAIX PLATFORM
+  # ============================================
+
+  # Braix Backend API
+  braix-backend:
+    image: ghcr.io/basix-foundations/braix-backend:${BRAIX_VERSION:-latest}
+    container_name: braix-backend
+    environment:
+      # Application
+      APP_NAME: Braix
+      APP_VERSION: ${BRAIX_VERSION:-latest}
+      APP_ENV: ${APP_ENV:-production}
+      DEBUG: ${DEBUG:-false}
+      
+      # Server
+      HOST: 0.0.0.0
+      PORT: 8000
+      
+      # Database
+      DATABASE_URL: postgresql://${POSTGRES_USER:-braix}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-braix_db}
+      
+      # Redis
+      REDIS_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
+      
+      # Security
+      SECRET_KEY: ${BRAIX_SECRET_KEY}
+      JWT_SECRET_KEY: ${BRAIX_JWT_SECRET_KEY}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-30}
+      
+      # theThinx Integration
+      THETHINX_URL: http://thethinx:3021
+      
+      # CORS
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8081,http://localhost:3100}
+      
+      # Logging
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      
+    ports:
+      - "${BRAIX_API_PORT:-8080}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      thethinx:
+        condition: service_healthy
+    volumes:
+      - braix_logs:/app/logs
+      - braix_data:/app/data
+    networks:
+      - braix-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health/livez"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  # Braix Frontend Dashboard
+  braix-frontend:
+    image: ghcr.io/basix-foundations/braix-frontend:${BRAIX_VERSION:-latest}
+    container_name: braix-frontend
+    environment:
+      VITE_API_URL: http://${BRAIX_API_HOST:-localhost}:${BRAIX_API_PORT:-8080}
+      VITE_APP_NAME: Braix
+    ports:
+      - "${BRAIX_DASHBOARD_PORT:-8081}:3100"
+    depends_on:
+      - braix-backend
+    networks:
+      - braix-network
+    restart: unless-stopped
+
+  # ============================================
+  # THETHINX (AI ROUTING SERVICE)
+  # ============================================
+
+  thethinx:
+    image: ghcr.io/basix-foundations/thethinx:${THETHINX_VERSION:-latest}
+    container_name: thethinx
+    environment:
+      # Application
+      APP_NAME: theThinx
+      APP_VERSION: ${THETHINX_VERSION:-latest}
+      APP_ENV: ${APP_ENV:-production}
+      DEBUG: ${DEBUG:-false}
+      
+      # Server
+      HOST: 0.0.0.0
+      PORT: 3021
+      
+      # Database
+      DATABASE_URL: postgresql://${POSTGRES_USER:-braix}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-braix_db}
+      
+      # Redis
+      REDIS_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
+      
+      # AI Providers (Optional - set if using external providers)
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      
+      # Ollama (if using local Ollama)
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama2}
+      
+      # Security
+      SECRET_KEY: ${THETHINX_SECRET_KEY}
+      JWT_SECRET_KEY: ${THETHINX_JWT_SECRET_KEY}
+      
+    ports:
+      - "${THETHINX_PORT:-3021}:3021"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - thethinx_logs:/app/logs
+      - thethinx_data:/app/data
+    networks:
+      - braix-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3021/health/livez"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # ============================================
+  # DOCUMENTATION (Optional)
+  # ============================================
+
+  docs-frontend:
+    image: ghcr.io/basix-foundations/braix-docs:${DOCS_VERSION:-latest}
+    container_name: braix-docs
+    ports:
+      - "${DOCS_PORT:-4200}:3000"
+    networks:
+      - braix-network
+    restart: unless-stopped
+    profiles:
+      - docs  # Use: docker compose --profile docs up -d to enable docs
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+# ============================================
+# VOLUMES
+# ============================================
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  ollama_data:
+    driver: local
+  braix_logs:
+    driver: local
+  braix_data:
+    driver: local
+  thethinx_logs:
+    driver: local
+  thethinx_data:
+    driver: local
+
+# ============================================
+# NETWORKS
+# ============================================
+
+networks:
+  braix-network:
+    driver: bridge
+
